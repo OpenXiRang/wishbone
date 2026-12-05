@@ -1,6 +1,7 @@
 package Wishbone;
 
 import RegIf::*;
+import Bus::*;
 
 // Wishbone B4（OpenCores 2010）的流水线模式：CYC、STB 为高且 STALL 为低的那一拍，一笔传输就开始了
 // （RULE 3.57、3.58）；主机随时收 ACK（RULE 3.59）；流水线模式下 ACK、ERR 不看同拍的 STB（OBSERVATION 3.10）；
@@ -88,5 +89,113 @@ module mkWbBindT#(RegTarget#(aw, dw) t)(WbSlavePins#(aw, dw));
   method Bool     stall = isValid(pend);
   method Bit#(dw) rdata = datR;
 endmodule
+
+// 反向收编：把已有 Wishbone B4 从设备引脚收编进中立会停顿目标 RegTarget。
+module mkWbAdopt#(WbSlavePins#(aw, dw) sl)(RegTarget#(aw, dw));
+  Reg#(Bit#(2))          st   <- mkReg(0);   // 0=IDLE, 1=STB, 2=WAIT
+  Reg#(RegReq#(aw, dw))  held <- mkReg(unpack(0));
+  Reg#(Bool)             ansV <- mkReg(False);
+  Reg#(RegRsp#(dw))      ansX <- mkReg(unpack(0));
+
+  Wire#(Bool)            takeV <- mkDWire(False);
+  Wire#(RegReq#(aw, dw)) takeR <- mkDWire(unpack(0));
+
+  rule step;
+    Bool cyc = st != 0;
+    Bool stb = st == 1;
+    sl.req(cyc, stb, held.write, held.addr, held.wdata, held.write ? held.wstrb : 0);
+
+    Bit#(2)         nst = st;
+    Bool            nan = False;
+    RegRsp#(dw)     nax = ansX;
+    RegReq#(aw, dw) nhd = held;
+
+    if (st == 0) begin
+      if (takeV) begin
+        nhd = takeR;
+        nst = 1;
+      end
+    end else if (st == 1) begin
+      if (sl.ack || sl.err) begin
+        nst = 0;
+        nan = True;
+        nax = RegRsp { rdata: sl.err ? 0 : sl.rdata, err: sl.err };
+      end else if (!sl.stall) begin
+        nst = 2;
+      end
+    end else if (sl.ack || sl.err) begin
+      nst = 0;
+      nan = True;
+      nax = RegRsp { rdata: sl.err ? 0 : sl.rdata, err: sl.err };
+    end
+
+    st   <= nst;
+    held <= nhd;
+    ansV <= nan;
+    ansX <= nax;
+  endrule
+
+  method Action req(Bool valid, RegReq#(aw, dw) r);
+    if (valid && st == 0 && !ansV) begin
+      takeV <= True;
+      takeR <= r;
+    end
+  endmethod
+  method Bool        ready    = st == 0 && !ansV;
+  method Bool        rspValid = ansV;
+  method RegRsp#(dw) rsp      = ansX;
+endmodule
+
+// Wishbone B4 发起方引脚，供跨总线桥接对外导出。
+interface WbMasterPins#(numeric type aw, numeric type dw);
+  (* always_ready, result = "cyc_o" *)   method Bool               cyc;
+  (* always_ready, result = "stb_o" *)   method Bool               stb;
+  (* always_ready, result = "we_o" *)    method Bool               we;
+  (* always_ready, result = "adr_o" *)   method Bit#(aw)           adr;
+  (* always_ready, result = "dat_o" *)   method Bit#(dw)           dat;
+  (* always_ready, result = "sel_o" *)   method Bit#(TDiv#(dw, 8)) sel;
+  (* always_ready, always_enabled, prefix = "" *)
+  method Action rsp((* port = "ack_i" *)   Bool     ack,
+                    (* port = "err_i" *)   Bool     err,
+                    (* port = "stall_i" *) Bool     stall,
+                    (* port = "dat_i" *)   Bit#(dw) dat);
+endinterface
+
+interface WbWire#(numeric type aw, numeric type dw);
+  interface WbSlavePins#(aw, dw)  slave;
+  interface WbMasterPins#(aw, dw) master;
+endinterface
+
+module mkWbWire(WbWire#(aw, dw));
+  Wire#(Tuple6#(Bool, Bool, Bool, Bit#(aw), Bit#(dw), Bit#(TDiv#(dw, 8)))) reqW <- mkDWire(tuple6(False, False, False, 0, 0, 0));
+  Wire#(Tuple4#(Bool, Bool, Bool, Bit#(dw)))                               rspW <- mkDWire(tuple4(False, False, False, 0));
+
+  interface WbSlavePins slave;
+    method Action req(Bool cyc, Bool stb, Bool we, Bit#(aw) adr, Bit#(dw) dat, Bit#(TDiv#(dw, 8)) sel);
+      reqW <= tuple6(cyc, stb, we, adr, dat, sel);
+    endmethod
+    method Bool     ack   = tpl_1(rspW);
+    method Bool     err   = tpl_2(rspW);
+    method Bool     stall = tpl_3(rspW);
+    method Bit#(dw) rdata = tpl_4(rspW);
+  endinterface
+
+  interface WbMasterPins master;
+    method Bool               cyc = tpl_1(reqW);
+    method Bool               stb = tpl_2(reqW);
+    method Bool               we  = tpl_3(reqW);
+    method Bit#(aw)           adr = tpl_4(reqW);
+    method Bit#(dw)           dat = tpl_5(reqW);
+    method Bit#(TDiv#(dw, 8)) sel = tpl_6(reqW);
+    method Action rsp(Bool ack, Bool err, Bool stall, Bit#(dw) dat);
+      rspW <= tuple4(ack, err, stall, dat);
+    endmethod
+  endinterface
+endmodule
+
+instance Bus#(WbSlavePins#(aw, dw), aw, dw);
+  function Module#(WbSlavePins#(aw, dw)) bindT(RegTarget#(aw, dw) t) = mkWbBindT(t);
+  function Module#(RegTarget#(aw, dw)) adopt(WbSlavePins#(aw, dw) p) = mkWbAdopt(p);
+endinstance
 
 endpackage

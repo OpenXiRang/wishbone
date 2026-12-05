@@ -70,7 +70,10 @@ module mkWishboneTb(Empty);
   RegIf#(AW, DW)       dev  <- mkWbPeriph;
   RegTarget#(AW, DW)   sdev <- mkWbSlow(2);
   WbSlavePins#(AW, DW) sa   <- mkWbBind(dev);
-  WbSlavePins#(AW, DW) sb   <- mkWbBindT(sdev);
+  // 通过 mkWbAdopt -> mkWbBindT 往返，验证 Wishbone 从设备收编与绑定契约一致性
+  WbSlavePins#(AW, DW) sb_raw <- mkWbBindT(sdev);
+  RegTarget#(AW, DW)   sadopt <- mkWbAdopt(sb_raw);
+  WbSlavePins#(AW, DW) sb     <- mkWbBindT(sadopt);
 
   Reg#(Bool)      onB      <- mkReg(False);
   Reg#(Bool)      cyc[2]   <- mkCReg(2, False);
