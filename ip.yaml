@@ -1,12 +1,12 @@
 name: wishbone
 version: 0.1.0
-spec: '0.1'
+spec: '0.3'
 kind: library
 lang: bsv
 identity:
   slug: wishbone-tapeout-bsv
-  display_name: Wishbone B4 bindings for the neutral register contract
-  summary: Binds a zero-wait or stalling register target to Wishbone B4 pipelined slave pins.
+  display_name: Wishbone B4 bindings for the neutral register and memory contracts
+  summary: Binds zero-wait, stalling, and burst MemIf targets to Wishbone B4 pipelined and registered-feedback slave pins.
   category: infrastructure
   maturity: simulated
 deps:
@@ -30,7 +30,7 @@ area:
     freq_mhz: 100
     measured: '2026-12-06'
     toolchain: bsc 2026.01 · ecc 0.1.0a12
-    gen_digest: sha256:5798f8245d2a6104
+    gen_digest: sha256:16177cf453f964c3
 params:
   aw:
     type: choice
