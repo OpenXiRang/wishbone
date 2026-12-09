@@ -32,7 +32,7 @@ area:
     freq_mhz: 100
     measured: '2026-12-09'
     toolchain: bsc 2026.01 · ecc 0.1.0a12
-    gen_digest: sha256:f946a5aff4d60bec
+    gen_digest: sha256:4a619d01b2716fa7
 params:
   aw:
     type: choice

@@ -42,9 +42,12 @@ module mkLiteCsrAdopt#(LiteCsrSlavePins#(aw, dw) sl)(RegTarget#(aw, dw));
   Wire#(Bool)            takeV <- mkDWire(False);
   Wire#(RegReq#(aw, dw)) takeR <- mkDWire(unpack(0));
 
-  rule step;
+  rule send;
     Bool go = st == 1;
     sl.req(held.addr, go && held.write, go && !held.write, held.write ? held.wdata : 0);
+  endrule
+
+  rule take;
     Bit#(2) nst = st;
     Bool    nan = False;
     RegRsp#(dw)     nax = ansX;
@@ -168,12 +171,15 @@ module mkLiteCsrTgtAdopt#(LiteCsrTgtPins p)(RegTarget#(32, 32));
   Wire#(Bool)            takeV <- mkDWire(False);
   Wire#(RegReq#(32, 32)) takeR <- mkDWire(unpack(0));
 
-  rule step;
+  rule send;
     Bool go = st == 1;
     p.adr(held.addr);
     p.we(pack(go && held.write));
     p.re(pack(go && !held.write));
     p.dat_w(held.write ? held.wdata : 0);
+  endrule
+
+  rule take;
     Bit#(1) nst = st;
     Bool    nan = False;
     RegRsp#(32)     nax = ansX;
