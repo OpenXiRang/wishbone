@@ -198,4 +198,114 @@ instance Bus#(WbSlavePins#(aw, dw), aw, dw);
   function Module#(RegTarget#(aw, dw)) adopt(WbSlavePins#(aw, dw) p) = mkWbAdopt(p);
 endinstance
 
+
+// Flat 32-bit BVI blackbox Wishbone manager/target adapters.
+interface WbMgrPins;
+  (* always_ready *) method Bit#(1)  cyc_o;
+  (* always_ready *) method Bit#(1)  stb_o;
+  (* always_ready *) method Bit#(1)  we_o;
+  (* always_ready *) method Bit#(32) adr_o;
+  (* always_ready *) method Bit#(32) dat_o;
+  (* always_ready *) method Bit#(4)  sel_o;
+  (* always_ready, always_enabled *) method Action ack_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action err_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action stall_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action dat_i(Bit#(32) v);
+endinterface
+
+module mkWbMgr#(WbMgrPins p)(RegManager#(32, 32));
+  Reg#(Bool)            busy <- mkReg(False);
+  Reg#(Bool)            fin  <- mkReg(False);
+  Reg#(RegReq#(32, 32)) held <- mkReg(unpack(0));
+  Reg#(RegRsp#(32))     rspR <- mkReg(unpack(0));
+  Wire#(Bool)           rspV <- mkDWire(False);
+  Wire#(RegRsp#(32))    rspX <- mkDWire(unpack(0));
+
+  rule step;
+    Bool nbusy = busy;
+    Bool nfin  = False;
+    RegReq#(32, 32) nh = held;
+    RegRsp#(32) nrx = rspR;
+    if (busy) begin
+      if (rspV) begin nbusy = False; nfin = True; nrx = rspX; end
+    end else if (p.cyc_o == 1 && p.stb_o == 1 && !fin) begin
+      nbusy = True;
+      nh    = RegReq { addr: p.adr_o, write: p.we_o == 1, wdata: p.dat_o, wstrb: p.sel_o };
+    end
+    p.ack_i(pack(fin && !rspR.err));
+    p.err_i(pack(fin && rspR.err));
+    p.stall_i(pack(busy || fin));
+    p.dat_i(rspR.rdata);
+    busy <= nbusy; fin <= nfin; held <= nh; rspR <= nrx;
+  endrule
+
+  method Bool            valid = busy;
+  method RegReq#(32, 32) req   = held;
+  method Action ready(Bool r); noAction; endmethod
+  method Action resp(Bool v, RegRsp#(32) x);
+    rspV <= v; rspX <= x;
+  endmethod
+endmodule
+
+interface WbTgtPins;
+  (* always_ready, always_enabled *) method Action cyc_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action stb_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action we_i(Bit#(1) v);
+  (* always_ready, always_enabled *) method Action adr_i(Bit#(32) v);
+  (* always_ready, always_enabled *) method Action dat_i(Bit#(32) v);
+  (* always_ready, always_enabled *) method Action sel_i(Bit#(4) v);
+  (* always_ready *) method Bit#(1)  ack_o;
+  (* always_ready *) method Bit#(1)  err_o;
+  (* always_ready *) method Bit#(1)  stall_o;
+  (* always_ready *) method Bit#(32) dat_o;
+endinterface
+
+module mkWbTgtAdopt#(WbTgtPins p)(RegTarget#(32, 32));
+  Reg#(Bit#(2))          st    <- mkReg(0);
+  Reg#(RegReq#(32, 32))  held  <- mkReg(unpack(0));
+  Reg#(Bool)             ansV  <- mkReg(False);
+  Reg#(RegRsp#(32))      ansX  <- mkReg(unpack(0));
+  Wire#(Bool)            takeV <- mkDWire(False);
+  Wire#(RegReq#(32, 32)) takeR <- mkDWire(unpack(0));
+
+  rule send;
+    p.cyc_i(pack(st != 0));
+    p.stb_i(pack(st == 1));
+    p.we_i(pack(held.write));
+    p.adr_i(held.addr);
+    p.dat_i(held.write ? held.wdata : 0);
+    p.sel_i(held.write ? held.wstrb : 4'hF);
+  endrule
+
+  rule take;
+    Bit#(2)         nst = st;
+    Bool            nan = False;
+    RegRsp#(32)     nax = ansX;
+    RegReq#(32, 32) nhd = held;
+    if (st == 0) begin
+      if (takeV) begin nhd = takeR; nst = 1; end
+    end else if (st == 1) begin
+      if (p.ack_o == 1 || p.err_o == 1) begin
+        nst = 0; nan = True;
+        nax = RegRsp { rdata: p.err_o == 1 ? 0 : p.dat_o, err: p.err_o == 1 };
+      end else if (p.stall_o == 0) begin
+        nst = 2;
+      end
+    end else if (p.ack_o == 1 || p.err_o == 1) begin
+      nst = 0; nan = True;
+      nax = RegRsp { rdata: p.err_o == 1 ? 0 : p.dat_o, err: p.err_o == 1 };
+    end
+    st <= nst; held <= nhd; ansV <= nan; ansX <= nax;
+  endrule
+
+  method Action req(Bool valid, RegReq#(32, 32) r);
+    if (valid && st == 0 && !ansV) begin
+      takeV <= True; takeR <= r;
+    end
+  endmethod
+  method Bool        ready    = st == 0 && !ansV;
+  method Bool        rspValid = ansV;
+  method RegRsp#(32) rsp      = ansX;
+endmodule
+
 endpackage

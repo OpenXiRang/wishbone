@@ -1,0 +1,20 @@
+package LiteCsrCodec(
+  csrAligned,
+  csrInWindow,
+  csrRspPack,
+  csrSubWordMerge
+) where
+
+import RegIf
+
+csrAligned :: Bit aw -> Bool
+csrAligned addr = (addr & 3) == 0
+
+csrInWindow :: Bit aw -> Bit aw -> Bool
+csrInWindow addr limit = addr < limit
+
+csrRspPack :: Bool -> Bit dw -> RegRsp dw
+csrRspPack er d = RegRsp { rdata = if er then 0 else d; err = er }
+
+csrSubWordMerge :: (Mul (TDiv dw 8) 8 dw) => Bit dw -> Bit dw -> Bit (TDiv dw 8) -> Bit dw
+csrSubWordMerge oldVal newVal be = applyStrb oldVal newVal be

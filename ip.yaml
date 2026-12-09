@@ -2,7 +2,9 @@ name: wishbone
 version: 0.1.0
 spec: '0.3'
 kind: library
-lang: bsv
+lang:
+- bsv
+- bh
 identity:
   slug: wishbone-tapeout-bsv
   display_name: Wishbone B4 bindings for the neutral register and memory contracts
@@ -28,9 +30,9 @@ area:
     tool: ecc
     pdk: ics55
     freq_mhz: 100
-    measured: '2026-12-06'
+    measured: '2026-12-09'
     toolchain: bsc 2026.01 · ecc 0.1.0a12
-    gen_digest: sha256:16177cf453f964c3
+    gen_digest: sha256:f946a5aff4d60bec
 params:
   aw:
     type: choice
