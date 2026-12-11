@@ -1,0 +1,15 @@
+[options]
+mode bmc
+depth 6
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read -formal mkWishboneFormalTop.v
+read -formal -sv wishbone_props.sv
+prep -top wishbone_props
+
+[files]
+build/mkWishboneFormalTop.v
+wishbone_props.sv

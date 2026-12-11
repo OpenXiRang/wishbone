@@ -1,38 +1,19 @@
 name: wishbone
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: library
 lang:
 - bsv
 - bh
 identity:
-  slug: wishbone-tapeout-bsv
+  slug: wishbone-openxirang-bsv
   display_name: Wishbone B4 bindings for the neutral register and memory contracts
-  summary: Binds zero-wait, stalling, and burst MemIf targets to Wishbone B4 pipelined and registered-feedback slave pins.
+  summary: Binds zero-wait, stalling, and burst MemIf targets to Wishbone B4 pipelined
+    and registered-feedback slave pins.
   category: infrastructure
-  maturity: simulated
+  maturity: formal
 deps:
-  hwcore: ^0.1
-area:
-  probe:
-    module: mkWbBindProbe
-    src: htest/Probe.bsv
-    check: true
-  base:
-    fixed: 126.88
-  model: single-point
-  error:
-    bound: 0.05
-    sign: over
-    note: 'the isolated probe measures 26.88, a lower bound. A binder costs more in place than on its own: for APB4 the wraps of four IPs came out up to 96.04 above the neutral top while the probe gave
-      17.92, so amba is priced at 100. This bus has no row in the xirang bus table yet, so the in-place cost cannot be measured; the price is the probe plus 100 until an assembly measures it'
-  corner:
-    tool: ecc
-    pdk: ics55
-    freq_mhz: 100
-    measured: '2026-12-09'
-    toolchain: bsc 2026.01 · ecc 0.1.0a12
-    gen_digest: sha256:4a619d01b2716fa7
+  xrabi: ^0.1
 params:
   aw:
     type: choice
